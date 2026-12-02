@@ -194,7 +194,14 @@ CREATE DATABASE target_analyzer OWNER target_analyzer;
 ```
 
 Copy `.env.example` to `.env` beside the compose file and fill in `TA_DATABASE_URL`,
-`TA_SECRET_KEY` and `TA_SITE_ADDRESS`. A host that already runs a reverse proxy starts
+`TA_SECRET_KEY` and `TA_SITE_ADDRESS`. The app runs as uid 10001, so the `./data` bind
+mount must be its own (an install from before that user existed needs this once, too):
+
+```
+mkdir -p data && sudo chown -R 10001:10001 data
+```
+
+A host that already runs a reverse proxy starts
 the app on its own instead, and points that proxy at port 8000:
 
 ```

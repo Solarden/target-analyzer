@@ -6,8 +6,8 @@ machine API's bearer token (:mod:`target_analyzer.bearer`) is the other, separat
 half of the story.
 
 The signed cookie (Starlette ``SessionMiddleware``) holds the user id and nothing
-else. ``SameSite=Lax`` on that cookie is the whole CSRF story: it keeps the cookie
-off cross-site POSTs, which is what the state-changing routes need.
+else. CSRF: ``SameSite=Lax`` keeps that cookie off cross-site POSTs, and the Origin check
+in ``main.py`` refuses one from a sibling host, which counts as the same site.
 """
 
 import secrets
