@@ -26,7 +26,12 @@ COPY alembic.ini ./
 COPY alembic ./alembic
 # seed_profile reads these at runtime, and they live outside the packaged code.
 COPY profiles ./profiles
-RUN uv sync --no-dev --extra server
+
+# Unprivileged at runtime. /data is where the volume mounts; owning the empty directory makes
+# a fresh named volume writable, while a bind mount keeps its host owner and needs a chown there.
+RUN uv sync --no-dev --extra server \
+    && install -d -o 10001 -g 10001 /data
+USER 10001:10001
 
 EXPOSE 8000
 
