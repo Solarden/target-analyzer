@@ -37,11 +37,12 @@ from ta_client.detector import DetectorError, load_session, report
 from ta_shared.payload import MAX_HITS, Hit
 from ta_shared.profile import TargetProfile
 
-# Deterministic through the seed rather than through temperature 0, because a detector
-# that answers differently on the same photo cannot be compared against anything. Greedy
-# decoding is not an option: on gemma-4 it repeats one hole until the read times out.
-TEMPERATURE = 1.0
-SEED = 7
+# Every reading is deterministic, because a detector that answers differently on the same
+# photo cannot be compared against anything. A crop gets greedy decoding with the server's
+# default thinking. A whole photo cannot: there gemma-4 repeats one hole until the read
+# times out, with thinking or without, so it is sampled from a fixed seed with thinking off.
+CROP_SAMPLING = {"temperature": 0.0}
+WHOLE_PHOTO_SAMPLING = {"temperature": 1.0, "seed": 7, "reasoning_effort": "none"}
 # A full reading of MAX_HITS holes at about 16 tokens each, with room for a code fence. A
 # model stuck repeating itself then fails in about a minute rather than at the timeout.
 MAX_TOKENS = MAX_HITS * 20
@@ -106,16 +107,11 @@ def check(settings: Settings | None, _profile: TargetProfile) -> None:
 
 
 def build_request(
-    image_png: bytes, prompt: str, settings: Settings, *, think: bool
+    image_png: bytes, prompt: str, settings: Settings, *, whole_photo: bool
 ) -> httpx2.Request:
     """One call, built separately so it can be read without a model to send it to."""
     encoded = base64.b64encode(image_png).decode("ascii")
     headers = {"Content-Type": "application/json"}
-
-    # Thinking off for a whole photo: gemma-4 spent thousands of tokens on one and often hit
-    # the timeout first. The server's default for a crop, where thinking found a hole that
-    # the same model without it missed.
-    effort = {} if think else {"reasoning_effort": "none"}
 
     # Sent only when set: a local endpoint usually has no auth, and an empty Bearer reads
     # as a malformed credential rather than as no credential.
@@ -128,10 +124,8 @@ def build_request(
         headers=headers,
         json={
             "model": settings.vlm_model,
-            "temperature": TEMPERATURE,
-            "seed": SEED,
+            **(WHOLE_PHOTO_SAMPLING if whole_photo else CROP_SAMPLING),
             "max_tokens": MAX_TOKENS,
-            **effort,
             "stream": False,
             "messages": [
                 {
@@ -177,11 +171,11 @@ def ask(
     settings: Settings,
     send: Sender,
     *,
-    think: bool,
+    whole_photo: bool,
 ) -> str:
     """Put one image and one question to the model and return its answer as text."""
     try:
-        response = send(client, build_request(image_png, prompt, settings, think=think))
+        response = send(client, build_request(image_png, prompt, settings, whole_photo=whole_photo))
     except httpx2.RequestError as exc:
         raise VlmError(f"{type(exc).__name__}: {exc}") from exc
 
@@ -284,7 +278,7 @@ def detect(
 
     with client_for(settings) as client:
         answer = ask(
-            client, encode(normalized), PROMPT.format(canon=canon), settings, send, think=False
+            client, encode(normalized), PROMPT.format(canon=canon), settings, send, whole_photo=True
         )
 
     hits, off_frame = parse_hits(answer, canon)

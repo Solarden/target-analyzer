@@ -507,7 +507,7 @@ def selfcheck() -> None:
     content = body["messages"][0]["content"]
 
     assert body["model"] == "test-model"
-    assert body["seed"] == 7, "a detector that answers differently each run"
+    assert (body["temperature"], body["seed"]) == (1.0, 7), "a different answer each run"
     assert body["max_tokens"] == 4000, "a model repeating itself must stop well before the timeout"
     assert body["reasoning_effort"] == "none", "thinking is minutes of tokens before any answer"
     assert str(pistol.canon_size_px) in content[0]["text"], "the frame size is in the prompt"
@@ -605,6 +605,7 @@ def selfcheck() -> None:
 
     assert sent_crop[1]["image_url"]["url"].startswith("data:image/png;base64,")
     assert "centre" in sent_crop[0]["text"], "the prompt has to say which object it means"
+    assert crops[0]["temperature"] == 0.0, "a crop is read greedily, as it was measured"
     assert "reasoning_effort" not in crops[0], "a crop keeps thinking, which found more holes"
 
     for answer, hint in (
