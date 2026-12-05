@@ -37,12 +37,18 @@ from ta_client.detector import DetectorError, load_session, report
 from ta_shared.payload import MAX_HITS, Hit
 from ta_shared.profile import TargetProfile
 
-# Every reading is deterministic, because a detector that answers differently on the same
-# photo cannot be compared against anything. A crop gets greedy decoding with the server's
-# default thinking. A whole photo cannot: there gemma-4 repeats one hole until the read
-# times out, with thinking or without, so it is sampled from a fixed seed with thinking off.
+# Sampling is pinned so the same photo gets the same answer. A crop is read greedily, with
+# the server's default thinking. Greedy, gemma-4 repeats one hole of a whole photo until the
+# timeout, so that is sampled from a fixed seed with thinking off, and held to valid JSON
+# because a sampled token can slip a bracket. The seed repeats an answer only for the same
+# server cache state: on ollama, resuming a cached prompt one token later turned 22 holes into 19.
 CROP_SAMPLING = {"temperature": 0.0}
-WHOLE_PHOTO_SAMPLING = {"temperature": 1.0, "seed": 7, "reasoning_effort": "none"}
+WHOLE_PHOTO_SAMPLING = {
+    "temperature": 1.0,
+    "seed": 7,
+    "reasoning_effort": "none",
+    "response_format": {"type": "json_object"},
+}
 # A full reading of MAX_HITS holes at about 16 tokens each, with room for a code fence. A
 # model stuck repeating itself then fails in about a minute rather than at the timeout.
 MAX_TOKENS = MAX_HITS * 20
