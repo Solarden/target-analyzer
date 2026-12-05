@@ -1,5 +1,7 @@
 # Built with uv. Runs on linux/arm64 as well as amd64 dev machines.
-FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+# trixie, not bookworm: its OpenSSL 3.5 offers the hybrid post-quantum key exchange
+# (X25519MLKEM768) on every outbound TLS connection; bookworm's 3.0 has none.
+FROM ghcr.io/astral-sh/uv:python3.13-trixie-slim
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
