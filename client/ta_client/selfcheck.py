@@ -510,6 +510,7 @@ def selfcheck() -> None:
     assert (body["temperature"], body["seed"]) == (1.0, 7), "a different answer each run"
     assert body["max_tokens"] == 4000, "a model repeating itself must stop well before the timeout"
     assert body["reasoning_effort"] == "none", "thinking is minutes of tokens before any answer"
+    assert body["response_format"] == {"type": "json_object"}, "a sampled bracket breaks the JSON"
     assert str(pistol.canon_size_px) in content[0]["text"], "the frame size is in the prompt"
     assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
     assert "authorization" not in {k.lower() for k in sent[0].headers}, "no key, no header"
