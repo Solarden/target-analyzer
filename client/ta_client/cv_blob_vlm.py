@@ -124,7 +124,7 @@ def detect(
 
             window = crop(padded, candidate.x_canon, candidate.y_canon, half, canon)
             image = cv2.resize(window, (CROP_SEND_PX, CROP_SEND_PX), interpolation=cv2.INTER_CUBIC)
-            answer = vlm.ask(client, vlm.encode(image), PROMPT, settings, send)
+            answer = vlm.ask(client, vlm.encode(image), PROMPT, settings, send, think=True)
 
             # Kept rather than dropped, and unlike an unreachable model this does not end
             # the reading: one hedged verdict costs a proposal to delete, where failing

@@ -37,9 +37,14 @@ from ta_client.detector import DetectorError, load_session, report
 from ta_shared.payload import MAX_HITS, Hit
 from ta_shared.profile import TargetProfile
 
-# Deterministic, because a detector that answers differently on the same photo cannot be
-# compared against anything — including its own previous run.
-TEMPERATURE = 0.0
+# Deterministic through the seed rather than through temperature 0, because a detector
+# that answers differently on the same photo cannot be compared against anything. Greedy
+# decoding is not an option: on gemma-4 it repeats one hole until the read times out.
+TEMPERATURE = 1.0
+SEED = 7
+# A full reading of MAX_HITS holes at about 16 tokens each, with room for a code fence. A
+# model stuck repeating itself then fails in about a minute rather than at the timeout.
+MAX_TOKENS = MAX_HITS * 20
 # Separate from the read timeout: an unreachable host should cost seconds, not the whole
 # budget a cold model legitimately needs.
 CONNECT_TIMEOUT = 5.0
@@ -100,10 +105,17 @@ def check(settings: Settings | None, _profile: TargetProfile) -> None:
         )
 
 
-def build_request(image_png: bytes, prompt: str, settings: Settings) -> httpx2.Request:
+def build_request(
+    image_png: bytes, prompt: str, settings: Settings, *, think: bool
+) -> httpx2.Request:
     """One call, built separately so it can be read without a model to send it to."""
     encoded = base64.b64encode(image_png).decode("ascii")
     headers = {"Content-Type": "application/json"}
+
+    # Thinking off for a whole photo: gemma-4 spent thousands of tokens on one and often hit
+    # the timeout first. The server's default for a crop, where thinking found a hole that
+    # the same model without it missed.
+    effort = {} if think else {"reasoning_effort": "none"}
 
     # Sent only when set: a local endpoint usually has no auth, and an empty Bearer reads
     # as a malformed credential rather than as no credential.
@@ -117,6 +129,9 @@ def build_request(image_png: bytes, prompt: str, settings: Settings) -> httpx2.R
         json={
             "model": settings.vlm_model,
             "temperature": TEMPERATURE,
+            "seed": SEED,
+            "max_tokens": MAX_TOKENS,
+            **effort,
             "stream": False,
             "messages": [
                 {
@@ -156,11 +171,17 @@ def client_for(settings: Settings) -> httpx2.Client:
 
 
 def ask(
-    client: httpx2.Client, image_png: bytes, prompt: str, settings: Settings, send: Sender
+    client: httpx2.Client,
+    image_png: bytes,
+    prompt: str,
+    settings: Settings,
+    send: Sender,
+    *,
+    think: bool,
 ) -> str:
     """Put one image and one question to the model and return its answer as text."""
     try:
-        response = send(client, build_request(image_png, prompt, settings))
+        response = send(client, build_request(image_png, prompt, settings, think=think))
     except httpx2.RequestError as exc:
         raise VlmError(f"{type(exc).__name__}: {exc}") from exc
 
@@ -168,9 +189,13 @@ def ask(
         raise VlmError(f"the model answered {response.status_code}: {response.text[:200]}")
 
     try:
-        answer = response.json()["choices"][0]["message"]["content"]
+        choice = response.json()["choices"][0]
+        answer = choice["message"]["content"]
     except (json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
         raise VlmError(f"not an OpenAI-compatible reply: {exc}") from exc
+
+    if choice.get("finish_reason") == "length":
+        raise VlmError(f"the answer was cut off at {MAX_TOKENS} tokens")
 
     # Some servers answer with a list of content parts rather than a string. Refused with
     # the type named, so the message says what to add if this is ever the real shape.
@@ -258,7 +283,9 @@ def detect(
     check(settings, profile)
 
     with client_for(settings) as client:
-        answer = ask(client, encode(normalized), PROMPT.format(canon=canon), settings, send)
+        answer = ask(
+            client, encode(normalized), PROMPT.format(canon=canon), settings, send, think=False
+        )
 
     hits, off_frame = parse_hits(answer, canon)
 

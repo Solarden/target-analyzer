@@ -507,7 +507,9 @@ def selfcheck() -> None:
     content = body["messages"][0]["content"]
 
     assert body["model"] == "test-model"
-    assert body["temperature"] == 0.0, "a detector that answers differently each run"
+    assert body["seed"] == 7, "a detector that answers differently each run"
+    assert body["max_tokens"] == 4000, "a model repeating itself must stop well before the timeout"
+    assert body["reasoning_effort"] == "none", "thinking is minutes of tokens before any answer"
     assert str(pistol.canon_size_px) in content[0]["text"], "the frame size is in the prompt"
     assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
     assert "authorization" not in {k.lower() for k in sent[0].headers}, "no key, no header"
@@ -519,6 +521,15 @@ def selfcheck() -> None:
             text="[]",
         )
 
+    def cut_off(_client, request):
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "choices": [{"message": {"content": holes[:20]}, "finish_reason": "length"}]
+            },
+            text="",
+        )
+
     for send, hint in (
         (parts, "is list, not text"),
         (answering("there is no object here"), "no JSON object"),
@@ -526,6 +537,7 @@ def selfcheck() -> None:
         (answering('{"holes": {"1": {"x": 1, "y": 2}}}'), "not a list"),
         (answering('{"holes": [{"x": 1}]}'), "is not a hole"),
         (answering("{}", status_code=503), "503"),
+        (cut_off, "cut off at"),
     ):
         try:
             vlm.detect(target, pistol, settings=asked, send=send)
@@ -593,6 +605,7 @@ def selfcheck() -> None:
 
     assert sent_crop[1]["image_url"]["url"].startswith("data:image/png;base64,")
     assert "centre" in sent_crop[0]["text"], "the prompt has to say which object it means"
+    assert "reasoning_effort" not in crops[0], "a crop keeps thinking, which found more holes"
 
     for answer, hint in (
         ('{"answer": "maybe"}', "neither 'hole' nor 'not'"),
