@@ -3,7 +3,7 @@ name = "target-analyzer"
 version = "0.1.0"
 description = "Self-hosted scoring of photos of paper shooting targets (Mac client + Raspberry Pi server)"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 license = { file = "LICENSE" }
 classifiers = [
     "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
